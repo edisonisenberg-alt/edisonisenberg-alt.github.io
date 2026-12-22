@@ -167,7 +167,7 @@ const portal=pad(40,-6,'#ffd23f','Play football'), exit=pad(12,34,'#7fd0ff','Bac
 const flash=new T.Mesh(new T.SphereGeometry(.3,12,10),new T.MeshBasicMaterial({color:'#ffffff',side:T.BackSide,transparent:true,opacity:0,depthTest:false,fog:false}));flash.renderOrder=99;cam.add(flash);
 const onPad=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z)<1.4;
 function teleport(x,z){yaw=0;rig.rotation.y=0;const xr=R.xr.isPresenting;rig.position.set(x-(xr?cam.position.x:0),-off,z-(xr?cam.position.z:0));vel.set(0,0,0);history.length=0;was=0;hands.forEach(h=>{h.anchor=null;h.track=[]});cool=1.5;flash.material.opacity=1;thump(520,.4);hands.forEach(h=>buzz(h,.8,150))}
-function toLobby(){bots.forEach(b=>b.visible=true);holder=null;calm();mode='lobby';wait=0;holder=null;pitch=0;teleport(40,4)}
+function toLobby(){const spawn=net.role==='join'?42.5:40;bots.forEach(b=>b.visible=true);holder=null;calm();mode='lobby';wait=0;holder=null;pitch=0;teleport(spawn,4)}
 function toGame(){if(net.role==='join'){if(!snapshot||!snapshot.g){cool=1.5;return note('Waiting for the host to start')}mode='game';myTp=-1;cool=1.5;calm();return}mode='game';newMatch()}
 const history=[];let off=0;const EYE=1.2; // how far the world lifts so you can stand uprightlet was=0;
 const hands=[0,1].map(i=>{const c=R.xr.getController(i);rig.add(c);
@@ -473,8 +473,8 @@ function play(dt,me){
 const net={role:null,peers:{},me:'me',send:()=>{}},SEATS=[8,7,6,5];let tpN=0,myTp=-1,throws=0,myThrow=[0,0,0],sendIn=0,snapshot=null,seats4={};
 const note=t=>{const e=document.getElementById('net');if(e)e.textContent=t};
 const r2=v=>Math.round(v*100)/100;
-function connect(role,code){if(net.role)return note('Already connected. Reload to change games.');code=code.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(!code)return note('Type a game code first');net.role=role;note('Connecting...');
- const ready=()=>note((role==='host'?'Hosting ':'Joined ')+code+'. '+(role==='host'?'Start the game through the gold portal.':'Once the host starts, step through the gold portal.'));
+function connect(role,code){if(net.role)return note('Already connected. Reload to change games.');code=code.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(!code)return note('Type a game code first');net.role=role;if(role==='join'&&mode==='lobby')teleport(42.5,4);note('Connecting...');
+ const ready=()=>(net.ready=true)&&note((role==='host'?'Hosting ':'Joined ')+code+'. '+(role==='host'?'Start the game through the gold portal.':'Once the host starts, step through the gold portal.'));
  const fail=()=>{net.role=null;note('Could not connect from this page. See the help from Claude about sharing.')};
  if(window.claude&&claude.use){claude.use('room').then(async room=>{if(!room)return fail();const r=await room.join('apebowl-'+code.toLowerCase());
    r.onPeers(c=>{const list=Array.isArray(c)?c:c.peers;const next={};for(const p of list){if(p.sameTab)net.me=p.peer;else next[p.peer]=p.presence}net.peers=next},fail);
@@ -524,7 +524,11 @@ function follow(dt){const s=snapshot;if(!s||!s.g)return toLobby();
  if(have&&holder)ball.position.copy(holder.m.position);else if(have){const me=cam.getWorldPosition(V());ball.position.set(me.x,me.y-.4,me.z)}else ball.position.set(s.b[0],s.b[1],s.b[2]);
  if(phase==='over'){if(!winBoard.visible)finish()}else winBoard.visible=false;
  choices.forEach(c=>c.g.visible=false);losLine.position.z=los;firstLine.position.z=first;draw()}
-function netTick(dt){if(!net.role)return;sendIn-=dt;
+const counter=new T.Sprite(new T.SpriteMaterial({}));counter.scale.set(3,.75,1);counter.position.set(40,3.8,-5.8);camp.add(counter);let shown='';
+function status(){const n=net.role==='host'?Object.values(net.peers).filter(p=>p&&p.in).length:snapshot?1:0;
+ const text=!net.role?'Not connected':!net.ready?'Connecting...':(net.role==='host'?'Hosting: ':'Joined: ')+n+(net.role==='host'?' friends':' host found');
+ if(text===shown)return;shown=text;counter.material.map=tag(text);counter.material.needsUpdate=true;if(net.ready)note(text)}
+function netTick(dt){status();if(!net.role)return;sendIn-=dt;
  if(net.role==='join'){const host=Object.values(net.peers).find(p=>p&&p.s);snapshot=host?host.s:null}
  if(sendIn>0)return;sendIn=.07;
  if(net.role==='host')hostSend();else{const me=cam.getWorldPosition(V()),d=cam.getWorldDirection(V());net.send({in:{on:mode==='game',x:r2(me.x),z:r2(me.z),r:r2(Math.atan2(d.x,d.z)),tp:myTp,n:throws,v:myThrow}})}}
