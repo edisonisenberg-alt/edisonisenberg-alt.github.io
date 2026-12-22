@@ -43,8 +43,6 @@ for(let i=0;i<16;i++) box(W*2,.1,END/8,i%2?'#3f9b46':'#378c3e',0,-.05,-END+(i+.5
 for(let z=-GOAL;z<=GOAL;z+=6) box(W*2,.02,.12,'#fff',0,.01,z);
 box(W*2,.02,6,'#d9453b',0,.012,-GOAL-3); box(W*2,.02,6,'#2f62c9',0,.012,GOAL+3);
 for(const x of[-W-.5,W+.5]) wall(1,3,END*2,'#1f3a63',x,0);
-for(const [x,z] of[[-9,6],[9,-6],[-6,-17],[8,-23],[-8,19]]){wall(1.2,1.4,1.2,'#8b5e34',x,z);box(1,.05,1,'#d2a86a',x,1.43,z)}
-wall(5,.7,.7,'#6b4423',0,-8);
 for(const z of[-35,35]){box(.2,3,.2,'#ffd23f',0,1.5,z);box(5,.2,.2,'#ffd23f',0,3,z);for(const x of[-2.5,2.5])box(.2,3.5,.2,'#ffd23f',x,4.7,z)}
 // scoreboard
 const cv=document.createElement('canvas');cv.width=1024;cv.height=256;
@@ -151,8 +149,14 @@ function ambience(t){flames.forEach((f,i)=>{const k=1+Math.sin(t*9+i*2)*.15;f.sc
 // your own body (head hidden so it never blocks your view), plus a lobby "mirror" monke
 const self=ape('#2f4f9e');self.userData.head.visible=false;
 const twin=ape('#2f4f9e');twin.position.set(36,0,-8.8);
-const ball=new T.Mesh(new T.SphereGeometry(.16,16,12),mat('#8a4b22'));ball.scale.z=1.6;S.add(ball);
-box(.04,.04,.22,'#fff',0,.16,0,ball);
+// football: pointed leather body along z, white stripes and laces
+const radius=z=>.16*Math.pow(Math.max(0,1-(z/.29)**2),.8);
+const ball=new T.Mesh(new T.LatheGeometry(Array.from({length:17},(_,i)=>{const z=-.29+i*.03625;return new T.Vector2(radius(z),z)}),18),new T.MeshPhongMaterial({color:'#8a3f16',shininess:30,specular:'#553322'}));S.add(ball);
+// the lathe spins round y, so tip the body to lie along z
+const skin=ball.geometry;if(skin&&skin.rotateX)skin.rotateX(Math.PI/2);
+const white=new T.MeshBasicMaterial({color:'#ffffff'});
+for(const z of[-.17,.17]){const m=new T.Mesh(new T.TorusGeometry(radius(z),.011,6,24),white);m.position.z=z;ball.add(m)}
+box(.014,.012,.19,'#ffffff',0,.162,0,ball);for(let z=-.07;z<=.071;z+=.035)box(.075,.012,.013,'#ffffff',0,.163,z,ball);
 const vel=V(), bv=V();
 // lobby sits beside the field
 let mode='lobby';
@@ -162,7 +166,7 @@ for(const [x,h] of[[33,.8],[35,1.6],[46,1.2]]){wall(1.6,h,1.6,'#4f8a3c',x,-4)}
 function pad(x,z,c,text){box(2.4,.04,2.4,c,x,.03,z);for(const dx of[-1.2,1.2])box(.18,2.6,.18,c,x+dx,1.3,z);box(2.6,.18,.18,c,x,2.6,z);
 const veil=new T.Mesh(new T.PlaneGeometry(2.25,2.5),new T.MeshBasicMaterial({color:c,transparent:true,opacity:.3,side:T.DoubleSide,depthWrite:false}));veil.position.set(x,1.28,z);S.add(veil);
 const k=document.createElement('canvas');k.width=512;k.height=128;const g=k.getContext('2d');g.fillStyle='#102a19';g.fillRect(0,0,512,128);g.fillStyle=c;g.font='bold 56px system-ui';g.textAlign='center';g.fillText(text,256,84);const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(k)}));s.scale.set(2.4,.6,1);s.position.set(x,3.1,z);S.add(s);return V(x,0,z)}
-const portal=pad(40,-6,'#ffd23f','Play football'), exit=pad(12,34,'#7fd0ff','Back to lobby');
+const portal=pad(40,-6,'#ffd23f','Play football'), exit=pad(10,37,'#7fd0ff','Back to lobby');
 // teleport flash around your eyes
 const flash=new T.Mesh(new T.SphereGeometry(.3,12,10),new T.MeshBasicMaterial({color:'#ffffff',side:T.BackSide,transparent:true,opacity:0,depthTest:false,fog:false}));flash.renderOrder=99;cam.add(flash);
 const onPad=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z)<1.4;
@@ -178,7 +182,7 @@ const h={c,m,arm,fore,side:i?1:-1,anchor:null,track:[]};
 c.addEventListener('connected',e=>h.src=e.data);
 c.addEventListener('squeezestart',()=>grab(h));c.addEventListener('squeezeend',()=>release(h));
 c.addEventListener('selectstart',()=>grab(h));c.addEventListener('selectend',()=>release(h));return h});
-function grab(h){if(net.role==='join')return takeBall(h);if(h.m.position.distanceTo(ball.position)<.8)takeBall(h)}
+function grab(h){if(net.role==='join')return takeBall(h);if(mode==='game'&&G.phase==='presnap'&&G.poss===0)return takeBall(h);if(h.m.position.distanceTo(ball.position)<.8)takeBall(h)}
 function limitThrow(){const f=Math.hypot(bv.x,bv.z);if(f>10){bv.x*=10/f;bv.z*=10/f}bv.y=Math.max(-7,Math.min(6,bv.y))}
 function release(h){if(holder!==h)return;holder=null;const t=h.track;
 if(t.length>1){const a=t[0],b=t[t.length-1];thrower=h;noCatch=.5;bv.copy(b.p).sub(a.p).divideScalar(Math.max(b.t-a.t,.02)).multiplyScalar(1.1).addScaledVector(vel,.4);limitThrow();thrown(h)}}
@@ -223,13 +227,34 @@ const keys={};onkeydown=e=>{if(e.target&&e.target.tagName==='INPUT')return;keys[
 let drag=0,pitch=0;const desk={m:new T.Object3D(),track:[]};
 R.domElement.onpointerdown=()=>{sound();drag=1};
 onpointermove=e=>{if(drag){drag+=Math.abs(e.movementX)+Math.abs(e.movementY);yaw-=e.movementX*.005;pitch=Math.max(-1.2,Math.min(1.2,pitch-e.movementY*.005))}};
-onpointerup=()=>{if(drag&&drag<6){if(holder===desk){holder=null;thrower=desk;noCatch=.5;bv.copy(cam.getWorldDirection(V())).multiplyScalar(9);bv.y+=1.5;limitThrow();thrown(desk)}else if(mode==='game'&&rig.position.distanceTo(ball.position)<2.5)takeBall(desk)}drag=0};
-function run(o,to,s,dt){const d=to.clone().sub(o.position);d.y=0;const l=d.length(),u=o.userData;
-if(u.tk||u.stun>0){u.v.set(0,0,0);return}
-if(l>.05){o.rotation.y=Math.atan2(d.x,d.z);d.normalize().multiplyScalar(Math.min(s,l*8))}else d.set(0,0,0);
-u.v.lerp(d,1-Math.exp(-14*dt));o.position.addScaledVector(u.v,dt)
-const c=o.position.clone();c.y=.4;if(collide(c,.4)){o.position.x=c.x;o.position.z=c.z;o.position.x+=s*dt*.6*(o.position.x>0?-1:1)}
-o.position.x=Math.max(-W+.5,Math.min(W-.5,o.position.x))}
+onpointerup=()=>{if(drag&&drag<6){if(mode==='lobby')clickButton();else if(holder===desk){holder=null;thrower=desk;noCatch=.5;bv.copy(cam.getWorldDirection(V())).multiplyScalar(9);bv.y+=1.5;limitThrow();thrown(desk)}else if(mode==='game'&&(G.phase==='presnap'&&G.poss===0||rig.position.distanceTo(ball.position)<2.5))takeBall(desk)}drag=0};
+// ---- navigation: route around obstacles, steer around bodies ----
+let blocks=null;
+function crosses(a,c,e){let t0=0,t1=1;for(const k of['x','z']){const d=c[k]-a[k];if(Math.abs(d)<1e-6){if(a[k]<=e.min[k]||a[k]>=e.max[k])return false;continue}
+ let u=(e.min[k]-a[k])/d,v=(e.max[k]-a[k])/d;if(u>v){const s=u;u=v;v=s}t0=Math.max(t0,u);t1=Math.min(t1,v);if(t0>=t1)return false}return true}
+// if a stump or log is in the way, head for the corner that gives the shortest way round
+function route(from,to){blocks=blocks||solids.filter(b=>b.min.x>-W+1&&b.max.x<W-1);
+ for(const b of blocks){const e=b.clone().expandByScalar(.45);if(!crosses(from,to,e))continue;const o=b.clone().expandByScalar(.75);let best=null,cost=1e9;
+  for(const x of[o.min.x,o.max.x])for(const z of[o.min.z,o.max.z]){const c=V(x,0,z),n=flat(from,c);if(n<.3||crosses(from,c,e))continue;const total=n+flat(c,to);if(total<cost){cost=total;best=c}}
+  if(best)return best}
+ return to}
+function run(o,to,s,dt,prey){const u=o.userData;if(u.tk||u.stun>0){u.v.set(0,0,0);return}
+ const way=route(o.position,to),d=way.clone().sub(o.position);d.y=0;const l=d.length();
+ if(l>.3)d.normalize().multiplyScalar(Math.min(s,way===to?l*3:s));else d.set(0,0,0);
+ // give other bodies room, and pass them on the right
+ const me=cam.getWorldPosition(V()),ax=d.x,az=d.z,al=Math.hypot(ax,az);
+ for(const q of[...bots.map(b=>b.position),me]){if(q===o.position||prey&&flat(q,prey)<.6)continue;const x=o.position.x-q.x,z=o.position.z-q.z,n=Math.hypot(x,z);if(n>1.5||n<.01)continue;
+  const w=(1.5-n)/1.5*s*(prey&&flat(o.position,prey)<4?.35:1);d.x+=x/n*w;d.z+=z/n*w;if(al>.5&&-(x*ax+z*az)/n/al>.5){d.x+=-az/al*w;d.z+=ax/al*w}}
+ d.clampLength(0,s);u.v.lerp(d,1-Math.exp(-(d.x*u.v.x+d.z*u.v.z<0?3.5:9)*dt));o.position.addScaledVector(u.v,dt);
+ const c=o.position.clone();c.y=.4;if(collide(c,.4)){o.position.x=c.x;o.position.z=c.z}
+ o.position.x=Math.max(-W+.5,Math.min(W-.5,o.position.x));
+ if(u.v.length()>.7){const a=Math.atan2(u.v.x,u.v.z)-o.rotation.y;o.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-10*dt))}}
+// no two bodies may share a spot
+function separate(){const me=cam.getWorldPosition(V()),free=b=>!b.userData.tk&&!b.userData.remote;
+ for(let n=0;n<2;n++)for(let i=0;i<bots.length;i++){const a=bots[i];
+  for(let j=i+1;j<bots.length;j++){const b=bots[j],x=b.position.x-a.position.x,z=b.position.z-a.position.z,l=Math.hypot(x,z);if(l>=1)continue;const fa=free(a),fb=free(b);if(!fa&&!fb)continue;
+   const nx=l>.01?x/l:Math.cos(i+j),nz=l>.01?z/l:Math.sin(i+j),p=(1-l)/(fa&&fb?2:1);if(fa){a.position.x-=nx*p;a.position.z-=nz*p}if(fb){b.position.x+=nx*p;b.position.z+=nz*p}}
+  const x=a.position.x-me.x,z=a.position.z-me.z,l=Math.hypot(x,z);if(free(a)&&l<.8&&l>.01){a.position.x+=x/l*(.8-l);a.position.z+=z/l*(.8-l)}}}
 let prev=0,thrower=null,noCatch=0,grace=0,think=0,cool=0;
 const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const isBot=o=>bots.includes(o);
@@ -306,8 +331,9 @@ function kickoff(k,text){calm();G.phase='kickoff';G.poss=1-k;G.run=false;G.pat=f
  G.los=own(k,35);G.first=clampZ(G.los+DIR[k]*6);
  side[k].forEach((b,i)=>b.position.set(-13+i*26/Math.max(1,side[k].length-1),0,G.los-DIR[k]*1.2));
  side[1-k].forEach((b,i)=>b.position.set(OFF[i%11][0]*1.1,0,own(1-k,5+(i%4)*9)));
+ for(const t of side)t.forEach((b,i)=>b.userData.k=i);
  holder=null;ball.position.set(0,.3,G.los);bv.set(0,0,0);teleport(k===0?0:4,k===0?G.los+1.5:own(0,12));syncBots();sign(text)}
-function syncBots(){tpN++;bots.forEach(b=>{b.userData.last.copy(b.position);b.userData.v.set(0,0,0)})}
+function syncBots(){tpN++;bots.forEach(b=>{b.userData.last.copy(b.position);b.userData.v.set(0,0,0);b.userData.goal=null})}
 // set both teams on the line
 function lineUp(text){calm();G.phase='presnap';G.timer=2.5;G.passed=false;G.flight=null;G.carrier=null;
  for(const t of[0,1])for(const{b,k}of slots(t)){b.position.copy(spotFor(t,k));b.rotation.y=DIR[t]>0?0:Math.PI;b.userData.k=k}
@@ -321,7 +347,7 @@ function next(text){if(G.q<=4&&G.clock<=0)return endQuarter();
 function lineUp2(text){lineUp(text);G.phase='choice';G.timer=12;
  const ids=G.pat?['kick','two']:['fg','punt'],z=clampZ(G.los-DIR[0]*4.5);choices.forEach((c,i)=>{c.id=ids[i];c.s.material.map=tags[c.id];c.g.position.set(c.x,0,z)});sign(text)}
 function choose(id){if(net.role==='join')return;if(!G||G.phase!=='choice')return;choices.forEach(c=>c.g.visible=false);thump(600,.2);
- if(id==='kick')kick('xp',0);else if(id==='two'){G.phase='presnap';G.timer=2;G.run=false;sign('Two-point try: grab the ball')}
+ if(id==='kick')kick('xp',0);else if(id==='two'){G.phase='presnap';G.timer=2;G.run=false;sign('Two-point try: get ready')}
  else if(id==='fg')kick('fg',0);else if(id==='punt')kick('punt',0)}
 function score(t,n,text){G.score[t]+=n;G.run=false;cheer(1);thump(660,.5);sign(text)}
 // whistle: stop play and run `then` after a short pause
@@ -365,7 +391,7 @@ function incomplete(){if(G.pat)return dead('Incomplete: conversion failed',after
 
 // ---- snap, throw, catch ----
 function snap(){G.phase='live';G.snapLos=G.los;G.snapDown=G.down;G.changed=false;G.run=!G.pat&&G.q<=4||G.q>4&&!G.pat;G.age=0;G.act=1+Math.random()*1.5;thump(220,.15);
- holder=G.poss===1?foes[9]:null;G.carrier=holder;if(G.poss===1)G.run=!G.pat;safe=.3;sign('Live')}
+ holder=G.poss===1?foes[9]:R.xr.isPresenting?hands.find(h=>h.src&&h.src.handedness==='right')||hands[0]:desk;G.carrier=holder;if(G.poss===1)G.run=!G.pat;safe=.3;sign('Live')}
 // called after any throw by you or a bot
 function thrown(who){if(net.role==='join'){throws++;myThrow=[r2(bv.x),r2(bv.y),r2(bv.z)];return}if(!G||G.phase!=='live')return;const t=who===desk||hands.includes(who)?0:teamOf(who),from=who===desk||hands.includes(who)?cam.getWorldPosition(V()):who.position;
  const forward=bv.z*DIR[t]>1;G.carrier=null;
@@ -399,10 +425,10 @@ function tackled(victim){const t=isBot(victim)?teamOf(victim):0,p=posOf(victim),
  if(!G.pat&&Math.random()<.08){const a=Math.random()*6.3;ball.position.set(p.x,1.1,p.z);holder=null;G.carrier=null;G.flight=null;G.lastTeam=t;bv.set(Math.cos(a)*2.5,3,Math.sin(a)*2.5);thrower=victim;noCatch=.8;return sign('FUMBLE! Get the ball')}
  downed(t,z,false)}
 function tackles(dt){safe-=dt;const c=G.carrier&&holder;if(!c)return;const spot=posOf(c),t=isBot(c)?teamOf(c):0,def=side[1-t];
- if(safe<=0&&!def.some(b=>b.userData.tk)){const ready=def.filter(b=>!b.userData.remote&&b.userData.cd<=0&&b.userData.stun<=0&&!b.userData.block&&flat(b.position,spot)<2.2);
-  if(ready.length&&(isBot(c)||spot.y<2.3)){const b=nearest(ready,spot),d=V(spot.x+vc.x*.25-b.position.x,0,spot.z+vc.z*.25-b.position.z).clampLength(0,2.6);
+ if(safe<=0&&!def.some(b=>b.userData.tk)){const ready=def.filter(b=>!b.userData.remote&&b.userData.cd<=0&&b.userData.stun<=0&&!b.userData.block&&flat(b.position,spot)<2.6);
+  if(ready.length&&(isBot(c)||spot.y<2.3)){const b=nearest(ready,spot),d=V(spot.x+vc.x*.38-b.position.x,0,spot.z+vc.z*.38-b.position.z).clampLength(0,3.6);
    b.userData.tk={p:0,from:b.position.clone(),to:b.position.clone().add(d)};b.userData.cd=2.2;b.rotation.y=Math.atan2(d.x,d.z);thump(260,.12)}}
- for(const b of def){const k=b.userData.tk;if(!k)continue;if(k.p>.3&&flat(b.position,posOf(c))<.95&&holder===c)return tackled(c)}
+ for(const b of def){const k=b.userData.tk;if(!k)continue;if(k.p>.3&&flat(b.position,posOf(c))<1.25&&holder===c)return tackled(c)}
  // you tackle by touching the carrier
  if(t===1&&safe<=0&&meStun<=0){const me=cam.getWorldPosition(V()),p=c.position;if(flat(p,me)<.9&&me.y<2.3||hands.some(h=>h.src&&h.m.position.distanceTo(V(p.x,1,p.z))<.9))tackled(c)}}
 function leaps(dt){bots.forEach(b=>{const u=b.userData;u.cd-=dt;u.stun-=dt;const k=u.tk;if(!k)return;k.p=Math.min(1,k.p+dt/.38);b.position.copy(k.from).lerp(k.to,k.p);b.position.y=Math.sin(Math.PI*k.p)*.7;
@@ -419,23 +445,48 @@ function brains(dt){G.age+=dt;const c=G.carrier&&holder,ct=c?(isBot(c)?teamOf(c)
   if(Math.random()<.65){if(!botThrow(c))G.act+=.5}else if(flat(c.position,rb.position)<4){holder=rb;G.carrier=rb;sign('Handoff')}
   if(G.age>5&&holder===c)G.act=99}
  const chasers=G.flight||!c?[0,1].map(t=>nearest(side[t],ball.position)):[];
+ const routing=c&&!G.passed&&!G.changed&&(off===0&&!isBot(c)?(spot.z-G.snapLos)*dir<2.5:qbHas);
  bots.forEach(b=>b.userData.block=false);
- // offence moves first so its blocks count this frame
- [...side[off],...side[1-off]].forEach(b=>{const t=teamOf(b),u=b.userData,k=u.k===undefined?0:u.k,d=DIR[t],rivals=side[1-t];let to,sp=4.6;if(u.remote)return;
-  if(holder===b){sp=b===QB()&&qbHas?2.5:5.6;to=b===QB()&&qbHas&&G.age<G.act+2?V(b.position.x+Math.sin(G.age*2),0,G.snapLos-dir*3):evade(b.position,d*(BACK-1),rivals.map(o=>o.position));
-   to.x=clampX(to.x)}
-  else if(!c){to=chasers[t]===b||flat(b.position,ball.position)<5?reach(b,5):V(b.position.x*.9+ball.position.x*.1,0,ball.position.z-d*4);sp=5}
-  else if(t===ct){ // blockers and receivers
-   const r=nearest(rivals,b.position);
-   if(k<6||G.passed||G.changed||!qbHas){to=V((r.position.x+spot.x)/2,0,(r.position.z+spot.z)/2);if(k<6&&qbHas)to=V(r.position.x,0,r.position.z-d*.5);if(flat(b.position,r.position)<1.4){r.userData.block=true;sp=1.4}}
-   else{const cut=G.age>1.6?(k%2?3:-3):0;to=V(clampX(spotFor(t,k).x+cut),0,clampZ(G.snapLos+d*(k===8?5:k===10?2:9+(k===6?3:0))))}}
-  else{sp=u.block?1.4:4.7;
-   if(qbHas&&k>=7){const man=rivals.find(o=>o.userData.k===[6,7,8,5][k-7])||rivals[0];to=V(man.position.x,0,man.position.z+dir*(k>8?3:1.2))}
-   else if(qbHas&&k>=4)to=V(spotFor(t,k).x,0,G.snapLos+dir*2.5);
-   else to=meet(b.position,spot,vc,sp)}
-  run(b,to,sp,dt)});
- // keep bodies from stacking
- for(let i=0;i<bots.length;i++)for(let j=i+1;j<bots.length;j++){const a=bots[i].position,b=bots[j].position,x=b.x-a.x,z=b.z-a.z,l=Math.hypot(x,z);if(l<.8&&l>.01){const p=(.8-l)/l/2;a.x-=x*p;a.z-=z*p;b.x+=x*p;b.z+=z*p}}}
+ // ---- hand out jobs: every bot gets its own target ----
+ const jobs=new Map,give=(b,to,sp,quick,prey)=>jobs.set(b,{to,sp,quick,prey});
+ const slot=b=>b.userData.k||0,free=b=>b!==holder&&!b.userData.remote;
+ // nearest first, favouring whoever already had the job so roles don't flicker
+ const closest=(list,p,job)=>[...list].sort((a,b)=>flat(a.position,p)-(a.userData.job===job?1.5:0)-flat(b.position,p)+(b.userData.job===job?1.5:0));
+ // a spot in this bot's own lane, at its own depth
+ const lane=(b,t,z,depth)=>{const shape=(t===off?OFF:DEF)[slot(b)];return V(clampX(shape[0]*(t===off?1.1:1.05)+spot.x*.15),0,clampZ(z+depth+(slot(b)%3-1)*1.3))};
+ for(const t of[off,1-off]){let team=side[t].filter(free);const d=DIR[t],rivals=side[1-t];
+  const take=(list,n,job)=>{const got=list.slice(0,n);for(const b of got)b.userData.job=job;team=team.filter(b=>!got.includes(b));return got};
+  if(!c){ // loose or flying ball: one goes for it, one backs up, the rest cover space
+   take(closest(team,ball.position,'ball'),1,'ball').forEach(b=>give(b,reach(b,5),5,true));
+   take(closest(team,ball.position,'backup'),1,'backup').forEach(b=>give(b,V(clampX(ball.position.x+(t?2.5:-2.5)),0,clampZ(ball.position.z-d*2)),4.6));
+   for(const b of team)give(b,lane(b,t,ball.position.z,-d*(3+DEF[slot(b)][1]*.5)),4.2)}
+  else if(t===ct){ // blockers each take a different defender; receivers run their own routes
+   // five receivers run routes in front of you, then keep weaving to get open
+   if(routing)for(const b of take(team.filter(b=>slot(b)>=5),9,'route')){const k=slot(b),[x,deep]={5:[5,6],6:[-8,11],7:[8,9],8:[2,4],10:[-4,3]}[k]||[0,5];
+    give(b,V(clampX(x+(G.age>2?Math.sin(G.age*1.4+k)*2:0)),0,clampZ(G.snapLos+d*deep)),5)}
+   let threats=closest(rivals,spot,'threat').slice(0,qbHas?7:6);
+   for(const r of threats){const b=closest(team,r.position,'block')[0];if(!b)break;take([b],1,'block');
+    const gap=Math.max(flat(spot,r.position),.1),f=Math.min(.8/gap,.5);give(b,V(r.position.x+(spot.x-r.position.x)*f,0,r.position.z+(spot.z-r.position.z)*f),5.4,true,r.position);if(flat(b.position,r.position)<1.7&&G.age<4+(slot(r)%4)){r.userData.block=true}}
+   for(const b of team){b.userData.job='space';give(b,lane(b,t,spot.z,d*(3+(slot(b)%4)*1.5)),4.4)}}
+  else if(qbHas){ // rush in separate lanes, mark receivers, hold zones
+   for(const b of team){const k=slot(b),sp=b.userData.block?.4:4.7;
+    if(k<4){const x=spot.x+(k-1.5)*1.8*Math.min(1,flat(b.position,spot)/4);give(b,V(clampX(x),0,spot.z),sp,true,spot)}
+    else if(k>=7){const man=rivals.find(o=>slot(o)===[6,7,8,5][k-7])||rivals[0];give(b,V(man.position.x+(k%2?.8:-.8),0,clampZ(man.position.z+dir*(k>8?3:1.3))),sp,false,man.position)}
+    else give(b,V(clampX((k-5)*6+spot.x*.3),0,clampZ(G.snapLos+dir*3)),sp)}}
+  else{ // pursuit: two tackle from different sides, two contain the edges, the rest guard lanes
+   take(closest(team,spot,'chase'),1,'chase').forEach(b=>give(b,meet(b.position,spot,vc,5.6),5.6,true,spot));
+   take(closest(team,spot,'cut'),1,'cut').forEach(b=>give(b,V(clampX(spot.x+vc.x*.7),0,clampZ(spot.z+dir*3)),4.8,false,spot));
+   for(const s of[-1,1])take(closest(team,V(spot.x+s*5,0,spot.z+dir*2),'edge'+s),1,'edge'+s).forEach(b=>give(b,V(clampX(spot.x+s*4.5),0,clampZ(spot.z+dir*2)),4.6));
+   for(const b of team){b.userData.job='zone';give(b,lane(b,t,spot.z,dir*(3+DEF[slot(b)][1])),b.userData.block?1.4:4.3)}}}
+ // anyone close to a runner closes in, each aiming a little to their own side
+ if(c&&!qbHas)for(const b of closest(side[1-ct].filter(free),spot,'chase').slice(0,3))if(flat(b.position,spot)<12){const m=meet(b.position,spot,vc,5.4),o=(slot(b)%3-1)*Math.min(1,flat(b.position,spot)/5);give(b,V(clampX(m.x+o),0,m.z),5.4,true,spot)}
+ if(c&&G.changed)side[1-ct].filter(free).forEach((b,i)=>{const m=meet(b.position,spot,vc,5.4),near=flat(b.position,spot)<7,off=near?0:(i%5-2)*3;give(b,V(clampX(m.x+off),0,m.z),5.4,near,spot)});
+ if(isBot(holder)&&!holder.userData.remote){const b=holder,d=DIR[teamOf(b)],qb=b===QB()&&qbHas;
+  const to=qb&&G.age<Math.min(G.act,3)+1.5?V(b.position.x+Math.sin(G.age*2),0,G.snapLos-dir*3):evade(b.position,d*(BACK-1),side[1-teamOf(b)].map(o=>o.position));to.x=clampX(to.x);give(b,to,qb?2.5:5.2,true)}
+ for(const b of[...side[off],...side[1-off]]){const j=jobs.get(b);if(!j)continue;const u=b.userData;
+  if(u.block||j.prey&&b.userData.job==='block'&&flat(b.position,j.prey)<.9){j.to=b.position.clone();j.quick=true}
+  if(!u.goal)u.goal=j.to.clone();u.goal.lerp(j.to,1-Math.exp(-(j.quick?14:6)*dt));run(b,u.goal,j.sp,dt,j.prey)}
+ separate()}
 
 function play(dt,me){
  noCatch-=dt;meStun-=dt;G.timer-=dt;leaps(dt);
@@ -443,7 +494,7 @@ function play(dt,me){
  const ph=G.phase;
  if(ph==='presnap'){
   if((me.z-G.los)*DIR[G.poss]*(G.poss===0?1:-1)>.5&&G.timer<1.5){G.snapLos=G.los;G.snapDown=G.down;return penalty(G.poss===0?'false start':'offside',0,5,false)}
-  if(G.poss===1&&G.timer<=0)snap()}
+  if(G.timer<=0)snap()}
  else if(ph==='live'){
   if(isBot(holder)){ball.position.copy(holder.position).add(V(0,1,0));G.lastTeam=teamOf(holder)}else if(holder){ball.position.copy(holder.m.position);G.lastTeam=0}
   brains(dt);
@@ -465,7 +516,7 @@ function play(dt,me){
  else if(ph==='half'){if(G.timer<=0){G.q=3;G.clock=QTR;kickoff(1-G.opening,'Second half kickoff')}}
  else if(ph==='choice'){
   for(const c of choices){c.g.visible=G.phase==='choice';if(onPad(me,c.g.position))return choose(c.id)}
-  if(G.timer<=0){choices.forEach(c=>c.g.visible=false);if(G.pat)choose('kick');else{G.phase='presnap';G.timer=2;sign('Going for it: grab the ball')}}}
+  if(G.timer<=0){choices.forEach(c=>c.g.visible=false);if(G.pat)choose('kick');else{G.phase='presnap';G.timer=2;sign('Going for it: get ready')}}}
  if(G.phase!=='choice')choices.forEach(c=>c.g.visible=false);
  losLine.position.z=G.los;firstLine.position.z=G.first;draw()}
 
@@ -475,7 +526,9 @@ const note=t=>{const e=document.getElementById('net');if(e)e.textContent=t};
 const r2=v=>Math.round(v*100)/100;
 // public games are numbered: join PUBLIC1 if it exists, start it if not, move on when full
 function quickPlay(){if(net.role)return note('Already connected. Reload to change games.');if(window.claude&&claude.use)return note('Public games work on your GitHub link, not on this page.');connect('host','PUBLIC1',1)}
-function connect(role,code,auto){if(net.role)return note('Already connected. Reload to change games.');code=code.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(!code)return note('Type a game code first');net.role=role;if(role==='join'&&mode==='lobby')teleport(42.5,4);note('Connecting...');
+function leave(){net.gen=(net.gen||0)+1;if(net.close)net.close();net.close=null;net.role=null;net.ready=false;net.peers={};net.send=()=>{};snapshot=null;mine=-1;myTp=-1;net.name='';
+ for(const id in seats4){mates[seats4[id].i].userData.remote=false;delete seats4[id]}}
+function connect(role,code,auto){if(net.role)return note('Already connected. Reload to change games.');code=code.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(!code)return note('Type a game code first');net.role=role;net.name=code;const gen=net.gen||0;if(role==='join'&&mode==='lobby')teleport(42.5,4);note('Connecting...');
  const ready=()=>(net.ready=true)&&note((role==='host'?'Hosting ':'Joined ')+code+'. '+(role==='host'?'Start the game through the gold portal.':'Once the host starts, step through the gold portal.'));
  const fail=()=>{net.role=null;note('Could not connect from this page. See the help from Claude about sharing.')};
  if(window.claude&&claude.use){claude.use('room').then(async room=>{if(!room)return fail();const r=await room.join('apebowl-'+code.toLowerCase());
@@ -483,13 +536,13 @@ function connect(role,code,auto){if(net.role)return note('Already connected. Rel
    net.send=o=>r.presence(o).catch(()=>{});r.presence({hi:1}).catch(()=>{});ready()}).catch(fail);return}
  // outside claude.ai: direct browser-to-browser links through PeerJS
  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';s.onerror=fail;
- const begin=()=>{const retry=(r,n)=>{peer.destroy();net.role=null;net.ready=false;net.peers={};snapshot=null;setTimeout(()=>{if(!net.role)connect(r,'PUBLIC'+n,n)},600)};
+ const begin=()=>{if(gen!==(net.gen||0))return;const retry=(r,n)=>{if(gen!==(net.gen||0))return;peer.destroy();net.role=null;net.ready=false;net.peers={};snapshot=null;setTimeout(()=>{if(!net.role&&gen===(net.gen||0))connect(r,code.replace(/[0-9]+$/,'')+n,n)},600)};
   const peer=role==='host'?new Peer('apebowl-'+code):new Peer(),links=[];peer.on('error',e=>{if(auto&&role==='host'&&e.type==='unavailable-id')retry('join',auto);else if(auto&&e.type==='peer-unavailable')retry('host',auto);else if(role==='join'&&e.type==='peer-unavailable'){note('Host not found yet. Check the code. Retrying...');setTimeout(()=>wire(peer.connect('apebowl-'+code)),3000)}else fail()});
   const wire=c=>{c.on('open',()=>{if(role==='host'&&links.length>=4){c.send({full:1});setTimeout(()=>c.close(),500);return}links.push(c);ready()});
-   c.on('data',d=>{if(d.full){if(auto&&auto<20)retry('join',auto+1);else note('That game is full')}else if(role==='join'||links.includes(c))net.peers[c.peer]=d});
+   c.on('data',d=>{if(d.full){if(code.startsWith('SERVER')){leave();note('That server is full')}else if(auto&&auto<20)retry('join',auto+1);else note('That game is full')}else if(role==='join'||links.includes(c))net.peers[c.peer]=d});
    c.on('close',()=>{delete net.peers[c.peer];const i=links.indexOf(c);if(i>=0)links.splice(i,1);if(auto&&role==='join'&&i>=0)retry('host',auto)})};
   peer.on('open',id=>{net.me=id;if(role==='host'){peer.on('connection',wire);ready()}else wire(peer.connect('apebowl-'+code))});
-  net.send=o=>links.forEach(c=>c.open&&c.send(o))};
+  net.send=o=>links.forEach(c=>c.open&&c.send(o));net.close=()=>peer.destroy()};
  s.onload=begin;if(window.Peer)begin();else document.head.appendChild(s)}
 // ---- seeing each other: gold monkeys with name tags ----
 const buddies=Array.from({length:5},()=>{const g=ape('#e0a92e');const t=new T.Sprite(new T.SpriteMaterial({}));t.scale.set(1.3,.33,1);t.position.y=2;g.add(t);g.visible=false;return{g,t,label:''}});
@@ -526,7 +579,7 @@ function hostInput(){const want=Object.entries(net.peers).filter(([,p])=>p&&p.in
   if(d.n!==s.n){s.n=d.n;if(holder===b&&G.phase==='live'){holder=null;thrower=b;noCatch=.5;ball.position.copy(b.position);ball.position.y=1.4;bv.set(d.v[0],d.v[1],d.v[2]);limitThrow();thrown(b)}}
   if(G.phase==='live'&&foes.includes(holder)&&G.carrier&&safe<=0&&!(b.userData.stun>0)&&flat(b.position,holder.position)<.9)tackled(holder)}}
 function hostSend(){const s={g:null};if(mode==='game'&&G){const slots={};for(const id in seats4)slots[id]=seats4[id].i;
-  Object.assign(s,{g:[G.score[0],G.score[1],G.q,Math.round(G.clock),G.poss,r2(G.los),r2(G.first),G.down,G.phase,G.pat?1:0],call,tp:tpN,c:bots.indexOf(holder),slots,
+  Object.assign(s,{mk:landingSpot(),fb:carrierSpot(),g:[G.score[0],G.score[1],G.q,Math.round(G.clock),G.poss,r2(G.los),r2(G.first),G.down,G.phase,G.pat?1:0],call,tp:tpN,c:bots.indexOf(holder),slots,
   p:bots.flatMap(b=>[r2(b.position.x),r2(b.position.z),r2(b.rotation.y)]),st:bots.map(b=>b.userData.stun>0?1:0).join(''),b:[r2(ball.position.x),r2(ball.position.y),r2(ball.position.z)]})}
  const me=cam.getWorldPosition(V()),d=cam.getWorldDirection(V());s.h={x:r2(me.x),z:r2(me.z),r:r2(Math.atan2(d.x,d.z)),on:mode==='game',...pose()};
  s.f={};for(const[id,q]of Object.entries(net.peers))if(q&&q.in)s.f[id]={x:q.in.x,z:q.in.z,r:q.in.r,on:q.in.on,y:q.in.y,a:q.in.a};
@@ -545,8 +598,50 @@ function follow(dt){const s=snapshot;if(!s||!s.g)return toLobby();
  choices.forEach(c=>c.g.visible=false);losLine.position.z=los;firstLine.position.z=first;draw()}
 const counter=new T.Sprite(new T.SpriteMaterial({}));counter.scale.set(3,.75,1);counter.position.set(40,3.8,-5.8);camp.add(counter);let shown='';
 function status(){const n=net.role==='host'?Object.values(net.peers).filter(p=>p&&p.in).length:snapshot?1:0;
- const text=!net.role?'Not connected':!net.ready?'Connecting...':(net.role==='host'?'Hosting: ':'Joined: ')+n+(net.role==='host'?' friends':' host found');
+ const text=!net.role?'Not connected':(net.name+' ')+!net.ready?'Connecting...':(net.role==='host'?'Hosting: ':'Joined: ')+n+(net.role==='host'?' friends':' host found');
  if(text===shown)return;shown=text;counter.material.map=tag(text);counter.material.needsUpdate=true;if(net.ready)note(text)}
+// orange circle where a thrown ball will come down
+const marker=new T.Group();
+for(const[sx,c]of[[1.6,'#ff8c00'],[1.15,'#3f9b46'],[.45,'#ff8c00']]){const m=new T.Mesh(new T.CylinderGeometry(sx/2,sx/2,.01,24),new T.MeshBasicMaterial({color:c}));m.position.y=sx===1.6?0:sx===1.15?.008:.016;marker.add(m)}
+marker.visible=false;S.add(marker);
+function landingSpot(){if(mode!=='game'||!G)return null;if(net.role==='join')return snapshot&&snapshot.mk;
+ if(G.phase!=='live'||holder||!G.flight)return null;const q=ball.position.clone(),v=bv.clone();
+ for(let i=0;i<200&&q.y>.17;i++){v.multiplyScalar(Math.exp(-(.2+.02*v.length())*.02));v.y-=9.8*.02;q.addScaledVector(v,.02)}
+ return[r2(q.x),r2(q.z)]}
+function showMarker(){const p=landingSpot();marker.visible=!!p;if(p)marker.position.set(p[0],.06,p[1])}
+// little football floating over whoever has the ball
+const icon=(()=>{const k=document.createElement('canvas');k.width=k.height=128;const g=k.getContext('2d');
+g.fillStyle='#8a4b22';g.strokeStyle='#ffffff';g.lineWidth=6;g.beginPath();g.ellipse(64,64,58,36,0,0,7);g.fill();g.stroke();
+g.beginPath();g.moveTo(40,64);g.lineTo(88,64);for(let x=46;x<=82;x+=12){g.moveTo(x,52);g.lineTo(x,76)}g.stroke();
+const m=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(k),depthTest:false}));m.scale.set(.6,.6,1);m.renderOrder=80;m.visible=false;S.add(m);return m})();
+// where the carrier is standing (host's view, including the host)
+function carrierSpot(){if(mode!=='game'||!G||G.phase!=='live'||!holder)return null;const p=isBot(holder)?holder.position:cam.getWorldPosition(V());return[r2(p.x),r2(p.z)]}
+function showIcon(now){const join=net.role==='join';let p=null;
+ if(join){if(snapshot&&snapshot.c!==mine)p=snapshot.fb}else if(isBot(holder))p=carrierSpot();
+ icon.visible=mode==='game'&&!!p;if(icon.visible)icon.position.set(p[0],2.3+Math.sin(now*4)*.08,p[1])}
+// orange streak behind a thrown ball, plus a spiral
+const streak=Array.from({length:36},(_,i)=>{const k=1-i/36,m=new T.Mesh(new T.SphereGeometry(.11*k+.02,8,6),new T.MeshBasicMaterial({color:'#ff8c00',transparent:true,opacity:.75*k,depthWrite:false}));m.visible=false;S.add(m);return m});
+let path=[],spin=0;
+function showStreak(dt){if(!landingSpot()){path=[];streak.forEach(m=>m.visible=false);return}
+ const p=ball.position.clone(),prev=path[0];path.unshift(p);if(path.length>20)path.pop();
+ if(prev&&p.distanceTo(prev)>.01){spin+=dt*18;ball.lookAt(p.x*2-prev.x,p.y*2-prev.y,p.z*2-prev.z);ball.rotateZ(spin)}
+ streak.forEach((m,i)=>{const f=(i+1)/2,j=Math.floor(f);m.visible=j+1<path.length;if(m.visible)m.position.copy(path[j]).lerp(path[j+1],f-j)})}
+const arrows=Array.from({length:5},()=>{const m=new T.Mesh(new T.ConeGeometry(.22,.4,4),new T.MeshBasicMaterial({color:'#39ff6a',depthTest:false}));m.rotation.x=Math.PI;m.renderOrder=79;m.visible=false;S.add(m);return m});
+function showArrows(now){const on=net.role!=='join'&&mode==='game'&&G&&G.phase==='live'&&G.poss===0&&!G.passed&&!G.changed&&holder&&!isBot(holder);
+ const open=on?mates.filter(b=>[5,6,7,8,10].includes(b.userData.k)):[];arrows.forEach((m,i)=>{m.visible=!!open[i];if(open[i])m.position.set(open[i].position.x,2.25+Math.sin(now*5+i)*.1,open[i].position.z)})}
+// push buttons: slap one with your hand, or look at it and click on desktop
+const gates=[1,2,3,0].map((n,i)=>{const x=34.5,z=1+i*2,c=n?'#c77dff':'#ff4d42';
+ box(.3,.75,.3,'#5a3a22',x,.375,z,camp);box(.56,.1,.56,'#2b2b2b',x,.8,z,camp);
+ const cap=new T.Mesh(new T.CylinderGeometry(.2,.22,.14,20),mat(c));cap.position.set(x,.92,z);camp.add(cap);
+ const t=new T.Sprite(new T.SpriteMaterial({map:tag(n?'Server '+n:'Leave server')}));t.scale.set(1.2,.3,1);t.position.set(x,1.45,z);camp.add(t);
+ return{n,cap,p:V(x,.95,z),down:false}});
+function joinServer(n){if(window.claude&&claude.use)return note('Servers work on your GitHub link, not on this page.');leave();thump(520,.3);if(n)connect('host','SERVER'+n,n);else note('Playing on your own')}
+function press(g){thump(800,.1);g.sunk=.25;hands.forEach(h=>{if(h.m.position.distanceTo(g.p)<.45)buzz(h,.8,80)});if(!(g.n&&net.name==='SERVER'+g.n))joinServer(g.n)}
+function checkGates(dt){for(const g of gates){g.sunk=(g.sunk||0)-dt;g.cap.position.y=g.sunk>0?.86:.92;
+ // press once per touch: the hand has to move away before it counts again
+ const touch=mode==='lobby'&&hands.some(h=>h.src&&h.m.position.distanceTo(g.p)<(g.down?.45:.3));if(touch&&!g.down){g.down=true;return press(g)}g.down=touch}}
+function clickButton(){const me=cam.getWorldPosition(V()),d=cam.getWorldDirection(V());
+ const g=gates.find(g=>{const to=g.p.clone().sub(me),l=to.length();return l<3.5&&(to.x*d.x+to.y*d.y+to.z*d.z)/l>.95});if(g)press(g);return!!g}
 function netTick(dt){status();if(!net.role)return;sendIn-=dt;
  if(net.role==='join'){const host=Object.values(net.peers).find(p=>p&&p.s);snapshot=host?host.s:null}
  if(sendIn>0)return;sendIn=.07;
@@ -570,7 +665,7 @@ R.setAnimationLoop(ms=>{
   if(cool<=0&&mode==='lobby'&&pads(portal))toGame();
   else if(cool<=0&&mode==='game'&&pads(exit))toLobby();
   else if(mode==='game'){if(net.role==='join')follow(dt);else{if(net.role==='host')hostInput();play(dt,me)}detail(me)}
-  netTick(dt);people(dt);
+  netTick(dt);people(dt);showMarker();showIcon(now);showStreak(dt);showArrows(now);checkGates(dt);
   hud.visible=mode==='game';if(mode!=='game')winBoard.visible=false;
   // body follows your head
   const d=cam.getWorldDirection(V()),face=Math.atan2(d.x,d.z),head=cam.getWorldPosition(V());
