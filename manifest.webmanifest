@@ -1,0 +1,21 @@
+{
+ "name": "Ape Bowl VR",
+ "short_name": "Ape Bowl",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#102a19",
+ "theme_color": "#102a19",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "type": "image/png",
+   "sizes": "192x192"
+  },
+  {
+   "src": "icon-512.png",
+   "type": "image/png",
+   "sizes": "512x512"
+  }
+ ]
+}
