@@ -14,7 +14,7 @@ button{font:700 16px system-ui;padding:10px 18px;border:0;border-radius:8px;back
 </style>
 </head>
 <body>
-<div id="ui"><button id="vr">Enter VR</button><input id="code" maxlength="8" placeholder="Game code" size="9" style="font:700 16px system-ui;padding:9px;border-radius:8px;border:0"><button id="host">Host</button><button id="join">Join</button><span id="net">Play with friends: one hosts, others join with the same code.</span><span id="msg">Desktop: WASD to move, drag to look, click to grab or throw.</span></div>
+<div id="ui"><button id="vr">Enter VR</button><input id="code" maxlength="8" placeholder="Game code" size="9" style="font:700 16px system-ui;padding:9px;border-radius:8px;border:0"><button id="host">Host</button><button id="join">Join</button><button id="public">Public game</button><span id="net">Play with friends: one hosts, others join with the same code.</span><span id="msg">Desktop: WASD to move, drag to look, click to grab or throw.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const T=THREE, V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -473,7 +473,9 @@ function play(dt,me){
 const net={role:null,peers:{},me:'me',send:()=>{}},SEATS=[8,7,6,5];let tpN=0,myTp=-1,throws=0,myThrow=[0,0,0],sendIn=0,snapshot=null,seats4={};
 const note=t=>{const e=document.getElementById('net');if(e)e.textContent=t};
 const r2=v=>Math.round(v*100)/100;
-function connect(role,code){if(net.role)return note('Already connected. Reload to change games.');code=code.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(!code)return note('Type a game code first');net.role=role;if(role==='join'&&mode==='lobby')teleport(42.5,4);note('Connecting...');
+// public games are numbered: join PUBLIC1 if it exists, start it if not, move on when full
+function quickPlay(){if(net.role)return note('Already connected. Reload to change games.');if(window.claude&&claude.use)return note('Public games work on your GitHub link, not on this page.');connect('host','PUBLIC1',1)}
+function connect(role,code,auto){if(net.role)return note('Already connected. Reload to change games.');code=code.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(!code)return note('Type a game code first');net.role=role;if(role==='join'&&mode==='lobby')teleport(42.5,4);note('Connecting...');
  const ready=()=>(net.ready=true)&&note((role==='host'?'Hosting ':'Joined ')+code+'. '+(role==='host'?'Start the game through the gold portal.':'Once the host starts, step through the gold portal.'));
  const fail=()=>{net.role=null;note('Could not connect from this page. See the help from Claude about sharing.')};
  if(window.claude&&claude.use){claude.use('room').then(async room=>{if(!room)return fail();const r=await room.join('apebowl-'+code.toLowerCase());
@@ -481,10 +483,14 @@ function connect(role,code){if(net.role)return note('Already connected. Reload t
    net.send=o=>r.presence(o).catch(()=>{});r.presence({hi:1}).catch(()=>{});ready()}).catch(fail);return}
  // outside claude.ai: direct browser-to-browser links through PeerJS
  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';s.onerror=fail;
- s.onload=()=>{const peer=role==='host'?new Peer('apebowl-'+code):new Peer(),links=[];peer.on('error',e=>{if(role==='join'&&e.type==='peer-unavailable'){note('Host not found yet. Check the code. Retrying...');setTimeout(()=>wire(peer.connect('apebowl-'+code)),3000)}else fail()});
-  const wire=c=>{c.on('open',()=>{links.push(c);ready()});c.on('data',d=>net.peers[c.peer]=d);c.on('close',()=>{delete net.peers[c.peer];links.splice(links.indexOf(c),1)})};
+ const begin=()=>{const retry=(r,n)=>{peer.destroy();net.role=null;net.ready=false;net.peers={};snapshot=null;setTimeout(()=>{if(!net.role)connect(r,'PUBLIC'+n,n)},600)};
+  const peer=role==='host'?new Peer('apebowl-'+code):new Peer(),links=[];peer.on('error',e=>{if(auto&&role==='host'&&e.type==='unavailable-id')retry('join',auto);else if(auto&&e.type==='peer-unavailable')retry('host',auto);else if(role==='join'&&e.type==='peer-unavailable'){note('Host not found yet. Check the code. Retrying...');setTimeout(()=>wire(peer.connect('apebowl-'+code)),3000)}else fail()});
+  const wire=c=>{c.on('open',()=>{if(role==='host'&&links.length>=4){c.send({full:1});setTimeout(()=>c.close(),500);return}links.push(c);ready()});
+   c.on('data',d=>{if(d.full){if(auto&&auto<20)retry('join',auto+1);else note('That game is full')}else if(role==='join'||links.includes(c))net.peers[c.peer]=d});
+   c.on('close',()=>{delete net.peers[c.peer];const i=links.indexOf(c);if(i>=0)links.splice(i,1);if(auto&&role==='join'&&i>=0)retry('host',auto)})};
   peer.on('open',id=>{net.me=id;if(role==='host'){peer.on('connection',wire);ready()}else wire(peer.connect('apebowl-'+code))});
-  net.send=o=>links.forEach(c=>c.open&&c.send(o))};document.head.appendChild(s)}
+  net.send=o=>links.forEach(c=>c.open&&c.send(o))};
+ s.onload=begin;if(window.Peer)begin();else document.head.appendChild(s)}
 // ---- seeing each other: gold monkeys with name tags ----
 const buddies=Array.from({length:5},()=>{const g=ape('#e0a92e');const t=new T.Sprite(new T.SpriteMaterial({}));t.scale.set(1.3,.33,1);t.position.y=2;g.add(t);g.visible=false;return{g,t,label:''}});
 const labels={};
@@ -564,6 +570,7 @@ R.setAnimationLoop(ms=>{
   R.render(S,cam);
 });
 for(const id of['host','join'])document.getElementById(id).onclick=()=>{sound();connect(id,document.getElementById('code').value)};
+document.getElementById('public').onclick=()=>{sound();quickPlay()};
 const btn=document.getElementById('vr'),msg=document.getElementById('msg');
 const no=()=>{btn.disabled=true;btn.textContent='VR unavailable here';msg.textContent+=' For VR, open this file from an HTTPS site in your headset browser.'};
 if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>ok||no()).catch(no);else no();
