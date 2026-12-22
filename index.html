@@ -481,10 +481,23 @@ function connect(role,code){if(net.role)return note('Already connected. Reload t
    net.send=o=>r.presence(o).catch(()=>{});r.presence({hi:1}).catch(()=>{});ready()}).catch(fail);return}
  // outside claude.ai: direct browser-to-browser links through PeerJS
  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';s.onerror=fail;
- s.onload=()=>{const peer=role==='host'?new Peer('apebowl-'+code):new Peer(),links=[];peer.on('error',fail);
+ s.onload=()=>{const peer=role==='host'?new Peer('apebowl-'+code):new Peer(),links=[];peer.on('error',e=>{if(role==='join'&&e.type==='peer-unavailable'){note('Host not found yet. Check the code. Retrying...');setTimeout(()=>wire(peer.connect('apebowl-'+code)),3000)}else fail()});
   const wire=c=>{c.on('open',()=>{links.push(c);ready()});c.on('data',d=>net.peers[c.peer]=d);c.on('close',()=>{delete net.peers[c.peer];links.splice(links.indexOf(c),1)})};
   peer.on('open',id=>{net.me=id;if(role==='host'){peer.on('connection',wire);ready()}else wire(peer.connect('apebowl-'+code))});
   net.send=o=>links.forEach(c=>c.open&&c.send(o))};document.head.appendChild(s)}
+// ---- seeing each other: gold monkeys with name tags ----
+const buddies=Array.from({length:5},()=>{const g=ape('#e0a92e');const t=new T.Sprite(new T.SpriteMaterial({}));t.scale.set(1.3,.33,1);t.position.y=2;g.add(t);g.visible=false;return{g,t,label:''}});
+const labels={};
+function showPeople(list,dt){buddies.forEach((b,i)=>{const q=list[i];b.g.visible=!!q;if(!q)return;
+ if(b.label!==q.name){b.label=q.name;b.t.material.map=labels[q.name]||(labels[q.name]=tag(q.name));b.t.material.needsUpdate=true}
+ b.g.position.set(q.x,0,q.z);b.g.rotation.y=q.r;animate(b.g,dt)})}
+function people(dt){const list=[],here=mode==='game';
+ if(net.role==='host')for(const[id,q]of Object.entries(net.peers)){const d=q&&q.in;if(!d||!!d.on!==here)continue;
+  const seat=seats4[id];if(here&&seat){mates[seat.i].visible=false;list.push({x:mates[seat.i].position.x,z:mates[seat.i].position.z,r:mates[seat.i].rotation.y,name:'FRIEND'})}else list.push({x:d.x,z:d.z,r:d.r,name:'FRIEND'})}
+ if(net.role==='host'&&here)mates.forEach(m=>{if(!m.userData.remote)m.visible=true});
+ if(net.role==='join'&&snapshot){const h=snapshot.h;if(h&&!!h.on===here)list.push({x:h.x,z:h.z,r:h.r,name:'HOST'});
+  for(const[id,d]of Object.entries(snapshot.f||{}))if(id!==net.me&&!!d.on===here){const i=snapshot.slots&&snapshot.slots[id];if(here&&i!==undefined){bots[i].visible=false;list.push({x:bots[i].position.x,z:bots[i].position.z,r:bots[i].rotation.y,name:'FRIEND'})}else list.push({x:d.x,z:d.z,r:d.r,name:'FRIEND'})}}
+ showPeople(list,dt)}
 // ---- host side ----
 function hostInput(){const want=Object.entries(net.peers).filter(([,p])=>p&&p.in&&p.in.on).slice(0,4);
  for(const id in seats4)if(!want.some(w=>w[0]===id)){mates[seats4[id].i].userData.remote=false;delete seats4[id]}
@@ -496,6 +509,8 @@ function hostInput(){const want=Object.entries(net.peers).filter(([,p])=>p&&p.in
 function hostSend(){const s={g:null};if(mode==='game'&&G){const slots={};for(const id in seats4)slots[id]=seats4[id].i;
   Object.assign(s,{g:[G.score[0],G.score[1],G.q,Math.round(G.clock),G.poss,r2(G.los),r2(G.first),G.down,G.phase,G.pat?1:0],call,tp:tpN,c:bots.indexOf(holder),slots,
   p:bots.flatMap(b=>[r2(b.position.x),r2(b.position.z),r2(b.rotation.y)]),st:bots.map(b=>b.userData.stun>0?1:0).join(''),b:[r2(ball.position.x),r2(ball.position.y),r2(ball.position.z)]})}
+ const me=cam.getWorldPosition(V()),d=cam.getWorldDirection(V());s.h={x:r2(me.x),z:r2(me.z),r:r2(Math.atan2(d.x,d.z)),on:mode==='game'};
+ s.f={};for(const[id,q]of Object.entries(net.peers))if(q&&q.in)s.f[id]={x:q.in.x,z:q.in.z,r:q.in.r,on:q.in.on};
  net.send({s})}
 // ---- friend side ----
 let mine=-1,wasStun=false;
@@ -532,7 +547,7 @@ R.setAnimationLoop(ms=>{
   if(cool<=0&&mode==='lobby'&&pads(portal))toGame();
   else if(cool<=0&&mode==='game'&&pads(exit))toLobby();
   else if(mode==='game'){if(net.role==='join')follow(dt);else{if(net.role==='host')hostInput();play(dt,me)}detail(me)}
-  netTick(dt);
+  netTick(dt);people(dt);
   hud.visible=mode==='game';if(mode!=='game')winBoard.visible=false;
   // body follows your head
   const d=cam.getWorldDirection(V()),face=Math.atan2(d.x,d.z),head=cam.getWorldPosition(V());
