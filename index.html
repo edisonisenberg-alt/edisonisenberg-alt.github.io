@@ -181,7 +181,7 @@ const arm=box(.15,.15,1,'#6b4a33',0,0,0),fore=box(.13,.13,1,'#6b4a33',0,0,0);arm
 const h={c,m,arm,fore,side:i?1:-1,anchor:null,track:[]};
 c.addEventListener('connected',e=>h.src=e.data);
 c.addEventListener('squeezestart',()=>grab(h));c.addEventListener('squeezeend',()=>release(h));
-c.addEventListener('selectstart',()=>grab(h));c.addEventListener('selectend',()=>release(h));return h});
+c.addEventListener('selectstart',()=>{if(!pointButton(h))grab(h)});c.addEventListener('selectend',()=>release(h));return h});
 function grab(h){if(net.role==='join')return takeBall(h);if(mode==='game'&&G.phase==='presnap'&&G.poss===0)return takeBall(h);if(h.m.position.distanceTo(ball.position)<.8)takeBall(h)}
 function limitThrow(){const f=Math.hypot(bv.x,bv.z);if(f>10){bv.x*=10/f;bv.z*=10/f}bv.y=Math.max(-7,Math.min(6,bv.y))}
 function release(h){if(holder!==h)return;holder=null;const t=h.track;
@@ -227,7 +227,7 @@ const keys={};onkeydown=e=>{if(e.target&&e.target.tagName==='INPUT')return;keys[
 let drag=0,pitch=0;const desk={m:new T.Object3D(),track:[]};
 R.domElement.onpointerdown=()=>{sound();drag=1};
 onpointermove=e=>{if(drag){drag+=Math.abs(e.movementX)+Math.abs(e.movementY);yaw-=e.movementX*.005;pitch=Math.max(-1.2,Math.min(1.2,pitch-e.movementY*.005))}};
-onpointerup=()=>{if(drag&&drag<6){if(mode==='lobby')clickButton();else if(holder===desk){holder=null;thrower=desk;noCatch=.5;bv.copy(cam.getWorldDirection(V())).multiplyScalar(9);bv.y+=1.5;limitThrow();thrown(desk)}else if(mode==='game'&&(G.phase==='presnap'&&G.poss===0||rig.position.distanceTo(ball.position)<2.5))takeBall(desk)}drag=0};
+onpointerup=e=>{if(drag&&drag<6){if(mode==='lobby')clickButton(e);else if(holder===desk){holder=null;thrower=desk;noCatch=.5;bv.copy(cam.getWorldDirection(V())).multiplyScalar(9);bv.y+=1.5;limitThrow();thrown(desk)}else if(mode==='game'&&(G.phase==='presnap'&&G.poss===0||rig.position.distanceTo(ball.position)<2.5))takeBall(desk)}drag=0};
 // ---- navigation: route around obstacles, steer around bodies ----
 let blocks=null;
 function crosses(a,c,e){let t0=0,t1=1;for(const k of['x','z']){const d=c[k]-a[k];if(Math.abs(d)<1e-6){if(a[k]<=e.min[k]||a[k]>=e.max[k])return false;continue}
@@ -541,7 +541,7 @@ function connect(role,code,auto){if(net.role)return note('Already connected. Rel
   const wire=c=>{c.on('open',()=>{if(role==='host'&&links.length>=4){c.send({full:1});setTimeout(()=>c.close(),500);return}links.push(c);ready()});
    c.on('data',d=>{if(d.full){if(code.startsWith('SERVER')){leave();note('That server is full')}else if(auto&&auto<20)retry('join',auto+1);else note('That game is full')}else if(role==='join'||links.includes(c))net.peers[c.peer]=d});
    c.on('close',()=>{delete net.peers[c.peer];const i=links.indexOf(c);if(i>=0)links.splice(i,1);if(auto&&role==='join'&&i>=0)retry('host',auto)})};
-  peer.on('open',id=>{net.me=id;if(role==='host'){peer.on('connection',wire);ready()}else wire(peer.connect('apebowl-'+code))});
+  peer.on('open',id=>{net.me=id;if(role==='host'){peer.on('connection',wire);ready()}else{wire(peer.connect('apebowl-'+code));if(auto)setTimeout(()=>{if(!net.ready)retry('host',auto)},9000)}});
   net.send=o=>links.forEach(c=>c.open&&c.send(o));net.close=()=>peer.destroy()};
  s.onload=begin;if(window.Peer)begin();else document.head.appendChild(s)}
 // ---- seeing each other: gold monkeys with name tags ----
@@ -635,13 +635,19 @@ const gates=[1,2,3,0].map((n,i)=>{const x=34.5,z=1+i*2,c=n?'#c77dff':'#ff4d42';
  const cap=new T.Mesh(new T.CylinderGeometry(.2,.22,.14,20),mat(c));cap.position.set(x,.92,z);camp.add(cap);
  const t=new T.Sprite(new T.SpriteMaterial({map:tag(n?'Server '+n:'Leave server')}));t.scale.set(1.2,.3,1);t.position.set(x,1.45,z);camp.add(t);
  return{n,cap,p:V(x,.95,z),down:false}});
-function joinServer(n){if(window.claude&&claude.use)return note('Servers work on your GitHub link, not on this page.');leave();thump(520,.3);if(n)connect('host','SERVER'+n,n);else note('Playing on your own')}
+function joinServer(n){if(window.claude&&claude.use){counter.material.map=tag('Use your GitHub link');counter.material.needsUpdate=true;return note('Servers work on your GitHub link, not on this page.')}leave();thump(520,.3);if(n)connect('host','SERVER'+n,n);else note('Playing on your own')}
 function press(g){thump(800,.1);g.sunk=.25;hands.forEach(h=>{if(h.m.position.distanceTo(g.p)<.45)buzz(h,.8,80)});if(!(g.n&&net.name==='SERVER'+g.n))joinServer(g.n)}
 function checkGates(dt){for(const g of gates){g.sunk=(g.sunk||0)-dt;g.cap.position.y=g.sunk>0?.86:.92;
  // press once per touch: the hand has to move away before it counts again
- const touch=mode==='lobby'&&hands.some(h=>h.src&&h.m.position.distanceTo(g.p)<(g.down?.45:.3));if(touch&&!g.down){g.down=true;return press(g)}g.down=touch}}
-function clickButton(){const me=cam.getWorldPosition(V()),d=cam.getWorldDirection(V());
- const g=gates.find(g=>{const to=g.p.clone().sub(me),l=to.length();return l<3.5&&(to.x*d.x+to.y*d.y+to.z*d.z)/l>.95});if(g)press(g);return!!g}
+ const touch=mode==='lobby'&&hands.some(h=>h.src&&h.m.position.distanceTo(g.p)<(g.down?.6:.42));if(touch&&!g.down){g.down=true;return press(g)}g.down=touch}}
+function clickButton(e){let best=null,near=1;
+ for(const g of gates)for(const y of[.95,1.45]){const p=V(g.p.x,y,g.p.z).project(cam);if(p.z>1)continue;
+  const dx=((p.x+1)/2*innerWidth-e.clientX)/70,dy=((1-p.y)/2*innerHeight-e.clientY)/45,d=Math.hypot(dx,dy);if(d<near){near=d;best=g}}
+ if(best)press(best);return!!best}
+// in VR you can also point a controller at a button and pull the trigger
+function pointButton(h){if(mode!=='lobby')return false;const from=h.c.getWorldPosition(V()),dir=V(0,0,-1).applyQuaternion(h.c.getWorldQuaternion(new T.Quaternion()));
+ // buttons stand in a row, so take the closest one on the line
+ let g=null,best=12;for(const q of gates){const to=q.p.clone().sub(from),along=to.x*dir.x+to.y*dir.y+to.z*dir.z;if(along>0&&along<best&&to.addScaledVector(dir,-along).length()<.45){g=q;best=along}}if(g)press(g);return!!g}
 function netTick(dt){status();if(!net.role)return;sendIn-=dt;
  if(net.role==='join'){const host=Object.values(net.peers).find(p=>p&&p.s);snapshot=host?host.s:null}
  if(sendIn>0)return;sendIn=.07;
